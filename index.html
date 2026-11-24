@@ -579,7 +579,7 @@ function viewMore(){
     <li><b>iPhone:</b> open this page in Safari, tap the Share button, then <b>Add to Home Screen</b>.</li>
     <li><b>Android:</b> open it in Chrome, tap the ⋮ menu, then <b>Add to Home screen</b>.</li>
     <li>Updates show up automatically. Your checkmarks and weigh-ins ${state.dbMode==="db"?(readOnly?"are saving on this phone only right now":"sync between both phones"):"save on this phone"}.</li></ul>
-    <div class="note">This is general fitness and nutrition information, not medical advice.</div></section>`;
+    <div class="note">App version 3 (Nov 24): per-set weight and reps. If you do not see per-set boxes on the Today tab, you are on an old version.</div><div class="note">This is general fitness and nutrition information, not medical advice.</div></section>`;
   return h;
 }
 
@@ -632,4 +632,4 @@ render();
 initDb();
 })();
 </script>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").then(r=>{r.update();}).catch(()=>{});let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!reloaded){reloaded=true;location.reload();}});});}</script></body></html>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{});});}).catch(()=>{});let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!reloaded){reloaded=true;location.reload();}});});}</script></body></html>
