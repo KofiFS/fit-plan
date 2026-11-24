@@ -83,6 +83,20 @@ nav.tabs button[aria-current="page"]{color:var(--acc)}
 .lb{display:flex; align-items:center; gap:6px; margin-left:auto}
 .lb input{width:76px; height:36px; border:1px solid var(--line); border-radius:10px; background:var(--soft); padding:0 8px; font-variant-numeric:tabular-nums; text-align:right}
 .note{font-size:13px; color:var(--muted)}
+.setgrid{display:grid; grid-template-columns:44px 1fr 1fr 44px; gap:6px; align-items:center}
+.setgrid .hd{font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); text-align:center}
+.setgrid .sn{font-weight:700; text-align:center; color:var(--muted); font-variant-numeric:tabular-nums}
+.setgrid input{width:100%; min-width:0; height:40px; border:1px solid var(--line); border-radius:10px; background:var(--soft); text-align:center; font-size:16px; font-weight:600; font-variant-numeric:tabular-nums}
+.setgrid input::placeholder{color:var(--muted); font-weight:400; opacity:.7}
+.setgrid .setbtn{width:44px; min-width:0; height:40px; display:grid; place-items:center}
+.setgrid .setbtn svg{width:18px; height:18px; opacity:.2}
+.setgrid .setbtn[aria-pressed="true"] svg{opacity:1}
+.sum{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+.sum div{background:var(--soft); border-radius:10px; padding:7px 8px; display:flex; flex-direction:column; gap:1px; min-width:0}
+.sum b{font-family:var(--display); font-size:16px; font-variant-numeric:tabular-nums}
+.sum span{font-size:11px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.05em}
+.next{border-radius:12px; padding:9px 11px; background:var(--acc-soft); color:var(--fg); font-size:13px; display:flex; flex-direction:column; gap:2px}
+.next b{color:var(--acc)}
 .banner{border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:4px; background:var(--acc); color:#fff}
 .banner .big{font-family:var(--display); font-size:22px; font-weight:700}
 .banner.rest{background:var(--soft); color:var(--fg)}
@@ -129,8 +143,7 @@ ul.clean{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6
 a{color:var(--acc)}
 .search{width:100%; height:40px; border:1px solid var(--line); border-radius:12px; background:var(--card); padding:0 12px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
-</style>
-<meta name="theme-color" content="#2563EB">
+</style><meta name="theme-color" content="#2563EB">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -307,6 +320,52 @@ function render(){
   v.innerHTML = ({today:viewToday, calendar:viewCalendar, food:viewFood, train:viewTrain, progress:viewProgress, more:viewMore}[state.tab])();
 }
 
+// ---------- set math ----------
+function repRange(sr){ const m = /x\s*(\d+)\s*-\s*(\d+)/i.exec(sr); if (m) return [+m[1], +m[2]]; const m2 = /x\s*(\d+)/i.exec(sr); return m2 ? [+m2[1], +m2[1]] : [8,12]; }
+function isBigLift(name){ return /squat|leg press|hip thrust|romanian|rdl|deadlift|glute bridge|rows?\b|bench/i.test(name); }
+const round25 = v => Math.round(v/2.5)*2.5;
+const fmtN = v => (Math.round(v*10)/10).toString();
+function getSx(log, i){ return ((log.sx||{})[i]) || []; }
+function setStats(sx){
+  const done = sx.filter(x => x && parseFloat(x.w) > 0 && parseInt(x.r) > 0);
+  if (!done.length) return null;
+  const ws = done.map(x => parseFloat(x.w)), rs = done.map(x => parseInt(x.r));
+  return { n: done.length, avgW: ws.reduce((a,b)=>a+b,0)/done.length, avgR: rs.reduce((a,b)=>a+b,0)/done.length,
+           vol: done.reduce((a,x)=>a+parseFloat(x.w)*parseInt(x.r),0), topW: Math.max(...ws), minR: Math.min(...rs), reps: rs };
+}
+function recommend(ex, st, planned){
+  const [lo, hi] = repRange(ex.sr), inc = isBigLift(ex.n) ? 10 : 5;
+  if (!st) return null;
+  const base = round25(st.avgW);
+  if (st.n >= planned && st.minR >= hi) return {w: round25(st.avgW + inc), r: lo, why: `You hit ${hi}+ reps on every set. Add ${inc} lb and start back at ${lo} reps.`};
+  if (st.avgR < lo - 1) return {w: round25(st.avgW * 0.92), r: lo, why: `Reps fell well under ${lo}. Drop the weight about 8% and own the form.`};
+  if (st.n < planned) return {w: base, r: Math.min(hi, Math.round(st.avgR)), why: `Finish all ${planned} sets at this weight before going up.`};
+  const target = Math.min(hi, Math.floor(st.avgR) + 1);
+  return {w: base, r: target, why: `Same weight. Aim for ${target} reps on every set; add weight once all sets hit ${hi}.`};
+}
+function lastSession(dayIdx, exIdx, before, who){
+  who = who || state.who; let best = null, bestD = null;
+  for (const k in state.logs){
+    if (!k.startsWith("logs/"+who+"-")) continue;
+    const d = parseIso(k.slice(("logs/"+who+"-").length));
+    if (wd(d) !== dayIdx || daysBetween(d, before) <= 0) continue;
+    const L = state.logs[k], st = setStats(getSx(L, exIdx));
+    const legacy = (L.lifts||{})[exIdx];
+    if ((st || legacy) && (!bestD || d > bestD)){ best = {st, legacy, sx: getSx(L, exIdx), d}; bestD = d; }
+  }
+  return best;
+}
+function sumHtml(ex, i, sx, planned, prev){
+  const st = setStats(sx);
+  let h = "";
+  if (st) h += `<div class="sum"><div><span>Avg weight</span><b>${fmtN(st.avgW)} lb</b></div><div><span>Avg reps</span><b>${fmtN(st.avgR)}</b></div><div><span>Volume</span><b>${Math.round(st.vol).toLocaleString()}</b></div></div>`;
+  const recSrc = st || (prev && prev.st);
+  const rec = recommend(ex, recSrc, planned);
+  if (rec) h += `<div class="next"><span><b>${st ? "Next time" : "Suggested today"}:</b> ${fmtN(rec.w)} lb × ${rec.r} reps for ${planned} sets</span><span class="note">${esc(rec.why)}</span></div>`;
+  else if (prev && prev.legacy) h += `<div class="next"><span><b>Last time:</b> ${esc(prev.legacy)} lb</span></div>`;
+  return h;
+}
+
 function viewToday(){
   const d = state.date, info = dayInfo(d), log = getLog(d);
   const isToday = iso(d) === iso(new Date());
@@ -323,11 +382,16 @@ function viewToday(){
     h += `<div class="banner"><span class="eyebrow" style="color:rgba(255,255,255,.8)">Workout · ${doneSets}/${totalSets} sets</span><span class="big">${esc(w.title)}</span><span class="small">${esc(w.warm)}</span></div>`;
     h += `<section class="card">`;
     w.ex.forEach((e,i) => {
-      const n = setsCount(e.sr), s = (log.sets||{})[i] || [], lb = (log.lifts||{})[i] || "";
-      const last = lastLift(info.idx, i, d);
-      h += `<div class="ex"><div class="row between" style="align-items:flex-start"><div style="min-width:0"><div style="font-weight:700">${esc(e.n)}</div><div class="note">${esc(e.sr)} · ${esc(e.note)}</div>${last?`<div class="note">Last time: <b>${esc(last)} lb</b></div>`:""}</div></div>
-        <div class="sets">${Array.from({length:n},(_,k)=>`<button type="button" class="setbtn" data-set="${i}:${k}" aria-pressed="${!!s[k]}" aria-label="Set ${k+1}">${k+1}</button>`).join("")}
-        <label class="lb"><span class="note">lb</span><input id="lb-${i}" inputmode="decimal" data-lift="${i}" value="${esc(lb)}" placeholder="—" aria-label="Weight used for ${esc(e.n)}"></label></div></div>`;
+      const n = setsCount(e.sr), s = (log.sets||{})[i] || [], sx = getSx(log, i);
+      const prev = lastSession(info.idx, i, d);
+      const ph = k => { const p = prev && prev.sx && prev.sx[k]; return p ? [p.w||"", p.r||""] : ["",""]; };
+      h += `<div class="ex"><div style="min-width:0"><div style="font-weight:700">${esc(e.n)}</div><div class="note">${esc(e.sr)} · ${esc(e.note)}</div></div>
+        <div class="setgrid"><span class="hd">Set</span><span class="hd">lb</span><span class="hd">Reps</span><span class="hd">Done</span>
+        ${Array.from({length:n},(_,k)=>{ const v = sx[k]||{}, p = ph(k); return `<span class="sn">${k+1}</span>
+          <input id="w-${i}-${k}" inputmode="decimal" data-sw="${i}:${k}" value="${esc(v.w||"")}" placeholder="${esc(p[0]||"lb")}" aria-label="Set ${k+1} weight">
+          <input id="r-${i}-${k}" inputmode="numeric" data-sr="${i}:${k}" value="${esc(v.r||"")}" placeholder="${esc(p[1]||"reps")}" aria-label="Set ${k+1} reps">
+          <button type="button" class="setbtn" data-set="${i}:${k}" aria-pressed="${!!s[k]}" aria-label="Mark set ${k+1} done">${ICON.tick}</button>`; }).join("")}
+        </div><div class="exsum" id="sum-${i}">${sumHtml(e, i, sx, n, prev)}</div></div>`;
     });
     h += `</section>`;
   } else {
@@ -368,7 +432,8 @@ function lastLift(dayIdx, exIdx, before){
     if (!k.startsWith("logs/"+state.who+"-")) continue;
     const ds = k.slice(("logs/"+state.who+"-").length), d = parseIso(ds);
     if (wd(d) !== dayIdx || daysBetween(d, before) <= 0) continue;
-    const v = (state.logs[k].lifts||{})[exIdx];
+    const L = state.logs[k], st = setStats(getSx(L, exIdx));
+    const v = st ? fmtN(st.avgW) + " lb × " + fmtN(st.avgR) : ((L.lifts||{})[exIdx] ? (L.lifts||{})[exIdx] + " lb" : null);
     if (v && (!bestD || d > bestD)){ best = v; bestD = d; }
   }
   return best;
@@ -435,7 +500,7 @@ function viewTrain(){
   let h = `<section class="card"><h2>${state.who==="his"?"Mon-Fri split":"5 short days, Mon-Fri"}</h2><div class="note">${state.who==="his"?"Push, Pull, Arms, Legs, Shoulders. No deadlifts. Weekends off.":"10 min StairMaster, then exactly 3 exercises. About 35-40 minutes. Weekends off."}</div><div>`;
   p.work.forEach((w,i)=>{
     h += `<details ${i===wd(state.date)?"open":""}><summary><span><span class="pill" style="background:var(${WK_VAR[state.who][i]});color:var(--fg)">${DSHORT[i]}</span> ${esc(w.title)}</span>${ICON.chev}</summary><div class="detail-body"><div class="note"><b>Warm-up:</b> ${esc(w.warm)}</div>`;
-    w.ex.forEach((e,k)=>{ const last = lastLift(i,k,addDays(new Date(),1)); h += `<div class="meal"><div><b>${esc(e.n)}</b><br><span class="note">${esc(e.note)}${last?` · Last: ${esc(last)} lb`:""}</span></div><div class="k">${esc(e.sr)}</div></div>`; });
+    w.ex.forEach((e,k)=>{ const last = lastLift(i,k,addDays(new Date(),1)); h += `<div class="meal"><div><b>${esc(e.n)}</b><br><span class="note">${esc(e.note)}${last?` · Last: ${esc(last)}`:""}</span></div><div class="k">${esc(e.sr)}</div></div>`; });
     h += `</div></details>`;
   });
   h += `</div></section><section class="card"><h2>Progression rules</h2><ul class="clean small">${p.prog.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></section>`;
@@ -536,6 +601,23 @@ document.addEventListener("click", e => {
   if (t.dataset.meal !== undefined){ const path = logPath(state.date), log = clone(getLog(state.date)); log.meals = log.meals||[]; const i = +t.dataset.meal; log.meals[i] = !log.meals[i]; for (let k=0;k<log.meals.length;k++) log.meals[k] = !!log.meals[k]; save(path, log); render(); return; }
   if (t.dataset.set){ const [i,k] = t.dataset.set.split(":").map(Number); const path = logPath(state.date), log = clone(getLog(state.date)); log.sets = log.sets||{}; const arr = log.sets[i] || []; arr[k] = !arr[k]; for (let j=0;j<arr.length;j++) arr[j] = !!arr[j]; log.sets[i] = arr; save(path, log); render(); return; }
   if (t.dataset.groc){ const G = Object.assign({}, state.grocery[state.who]||{}); if (G[t.dataset.groc]) delete G[t.dataset.groc]; else G[t.dataset.groc] = true; save("grocery/"+state.who, {checked:G}); render(); return; }
+});
+let sxTimer = null;
+document.addEventListener("input", e => {
+  const t = e.target, key = t.dataset.sw || t.dataset.sr; if (!key) return;
+  const [i,k] = key.split(":").map(Number), path = logPath(state.date), log = clone(getLog(state.date));
+  log.sx = log.sx || {}; const arr = (log.sx[i] || []).slice(); while (arr.length <= k) arr.push({w:"", r:""});
+  arr[k] = Object.assign({w:"", r:""}, arr[k] || {}); arr[k][t.dataset.sw ? "w" : "r"] = t.value.trim();
+  for (let j=0;j<arr.length;j++) if (!arr[j]) arr[j] = {w:"", r:""};
+  log.sx[i] = arr;
+  // auto-mark set done when both filled
+  log.sets = log.sets || {}; const done = (log.sets[i] || []).slice();
+  const filled = parseFloat(arr[k].w) > 0 && parseInt(arr[k].r) > 0;
+  if (filled && !done[k]){ done[k] = true; for (let j=0;j<done.length;j++) done[j] = !!done[j]; log.sets[i] = done; const b = document.querySelector(`[data-set="${i}:${k}"]`); if (b) b.setAttribute("aria-pressed","true"); }
+  applyDoc(path, log);
+  const info = dayInfo(state.date), ex = info.work.ex[i];
+  const el = document.getElementById("sum-"+i); if (el) el.innerHTML = sumHtml(ex, i, arr, setsCount(ex.sr), lastSession(info.idx, i, state.date));
+  clearTimeout(sxTimer); sxTimer = setTimeout(() => save(path, clone(getLog(state.date))), 600);
 });
 document.addEventListener("change", e => {
   const t = e.target;
